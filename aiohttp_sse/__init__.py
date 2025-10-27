@@ -155,9 +155,6 @@ class EventSourceResponse(StreamResponse):
 
         :param int value: interval in sec between two ping values.
         """
-
-        if not isinstance(value, int):
-            raise TypeError("ping interval must be int")
         if value < 0:
             raise ValueError("ping interval must be greater then 0")
 
