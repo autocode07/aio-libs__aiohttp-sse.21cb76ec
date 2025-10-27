@@ -35,9 +35,6 @@ class EventSourceResponse(StreamResponse):
 
         if headers is not None:
             self.headers.extend(headers)
-
-        # mandatory for servers-sent events headers
-        self.headers["Content-Type"] = "text/event-stream"
         self.headers["Cache-Control"] = "no-cache"
         self.headers["Connection"] = "keep-alive"
         self.headers["X-Accel-Buffering"] = "no"
