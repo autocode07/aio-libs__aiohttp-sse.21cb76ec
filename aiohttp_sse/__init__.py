@@ -30,53 +30,6 @@ class EventSourceResponse(StreamResponse):
     DEFAULT_LAST_EVENT_HEADER = "Last-Event-Id"
     LINE_SEP_EXPR = re.compile(r"\r\n|\r|\n")
 
-    def __init__(self, *, status=200, reason=None, headers=None, sep=None):
-        super().__init__(status=status, reason=reason)
-
-        if headers is not None:
-            self.headers.extend(headers)
-
-        # mandatory for servers-sent events headers
-        self.headers["Content-Type"] = "text/event-stream"
-        self.headers["Cache-Control"] = "no-cache"
-        self.headers["Connection"] = "keep-alive"
-        self.headers["X-Accel-Buffering"] = "no"
-
-        self._ping_interval = self.DEFAULT_PING_INTERVAL
-        self._ping_task = None
-        self._sep = sep if sep is not None else self.DEFAULT_SEPARATOR
-
-    def is_connected(self) -> bool:
-        """Check connection is prepared and ping task is not done."""
-        return self.prepared and not self._ping_task.done()
-
-    async def _prepare(self, request):
-        await self.prepare(request)
-        return self
-
-    async def prepare(self, request):
-        """Prepare for streaming and send HTTP headers.
-
-        :param request: regular aiohttp.web.Request.
-        """
-        if request.method != "GET":
-            raise HTTPMethodNotAllowed(request.method, ["GET"])
-
-        if not self.prepared:
-            writer = await super().prepare(request)
-            self._ping_task = asyncio.create_task(self._ping())
-            # explicitly enabling chunked encoding, since content length
-            # usually not known beforehand.
-            self.enable_chunked_encoding()
-            return writer
-        else:
-            # hackish way to check if connection alive
-            # should be updated once we have proper API in aiohttp
-            # https://github.com/aio-libs/aiohttp/issues/3105
-            if request.protocol.transport is None:
-                # request disconnected
-                raise asyncio.CancelledError()
-
     async def send(self, data, id=None, event=None, retry=None):
         """Send data using EventSource protocol
 
@@ -114,6 +67,33 @@ class EventSourceResponse(StreamResponse):
         buffer.write(self._sep)
         await self.write(buffer.getvalue().encode("utf-8"))
 
+    def enable_compression(self, force=False):
+        raise NotImplementedError
+
+    @property
+    def ping_interval(self):
+        """Time interval between two ping massages"""
+        return self._ping_interval
+
+    async def __aenter__(self):
+        return self
+
+    def __init__(self, *, status=200, reason=None, headers=None, sep=None):
+        super().__init__(status=status, reason=reason)
+
+        if headers is not None:
+            self.headers.extend(headers)
+
+        # mandatory for servers-sent events headers
+        self.headers["Content-Type"] = "text/event-stream"
+        self.headers["Cache-Control"] = "no-cache"
+        self.headers["Connection"] = "keep-alive"
+        self.headers["X-Accel-Buffering"] = "no"
+
+        self._ping_interval = self.DEFAULT_PING_INTERVAL
+        self._ping_task = None
+        self._sep = sep if sep is not None else self.DEFAULT_SEPARATOR
+
     async def wait(self):
         """EventSourceResponse object is used for streaming data to the client,
         this method returns future, so we can wait until connection will
@@ -124,30 +104,14 @@ class EventSourceResponse(StreamResponse):
         with contextlib.suppress(asyncio.CancelledError):
             await self._ping_task
 
-    def stop_streaming(self):
-        """Used in conjunction with ``wait`` could be called from other task
-        to notify client that server no longer wants to stream anything.
-        """
-        if self._ping_task is None:
-            raise RuntimeError("Response is not started")
-        self._ping_task.cancel()
+    def is_connected(self) -> bool:
+        """Check connection is prepared and ping task is not done."""
+        return self.prepared and not self._ping_task.done()
 
-    def enable_compression(self, force=False):
-        raise NotImplementedError
-
-    @property
-    def ping_interval(self):
-        """Time interval between two ping massages"""
-        return self._ping_interval
-
-    @property
-    def last_event_id(self) -> Optional[str]:
-        """Last event ID, requested by client."""
-        if self._req is None:
-            msg = "EventSource request must be prepared first"
-            raise RuntimeError(msg)
-
-        return self._req.headers.get(self.DEFAULT_LAST_EVENT_HEADER)
+    async def __aexit__(self, *args):
+        self.stop_streaming()
+        await self.wait()
+        return
 
     @ping_interval.setter
     def ping_interval(self, value):
@@ -163,6 +127,50 @@ class EventSourceResponse(StreamResponse):
 
         self._ping_interval = value
 
+    async def prepare(self, request):
+        """Prepare for streaming and send HTTP headers.
+
+        :param request: regular aiohttp.web.Request.
+        """
+        if request.method != "GET":
+            raise HTTPMethodNotAllowed(request.method, ["GET"])
+
+        if not self.prepared:
+            writer = await super().prepare(request)
+            self._ping_task = asyncio.create_task(self._ping())
+            # explicitly enabling chunked encoding, since content length
+            # usually not known beforehand.
+            self.enable_chunked_encoding()
+            return writer
+        else:
+            # hackish way to check if connection alive
+            # should be updated once we have proper API in aiohttp
+            # https://github.com/aio-libs/aiohttp/issues/3105
+            if request.protocol.transport is None:
+                # request disconnected
+                raise asyncio.CancelledError()
+
+    async def _prepare(self, request):
+        await self.prepare(request)
+        return self
+
+    @property
+    def last_event_id(self) -> Optional[str]:
+        """Last event ID, requested by client."""
+        if self._req is None:
+            msg = "EventSource request must be prepared first"
+            raise RuntimeError(msg)
+
+        return self._req.headers.get(self.DEFAULT_LAST_EVENT_HEADER)
+
+    def stop_streaming(self):
+        """Used in conjunction with ``wait`` could be called from other task
+        to notify client that server no longer wants to stream anything.
+        """
+        if self._ping_task is None:
+            raise RuntimeError("Response is not started")
+        self._ping_task.cancel()
+
     async def _ping(self):
         # periodically send ping to the browser. Any message that
         # starts with ":" colon ignored by a browser and could be used
@@ -173,14 +181,6 @@ class EventSourceResponse(StreamResponse):
                 await self.write(": ping{0}{0}".format(self._sep).encode("utf-8"))
             except ConnectionResetError:
                 self._ping_task.cancel()
-
-    async def __aenter__(self):
-        return self
-
-    async def __aexit__(self, *args):
-        self.stop_streaming()
-        await self.wait()
-        return
 
 
 def sse_response(
