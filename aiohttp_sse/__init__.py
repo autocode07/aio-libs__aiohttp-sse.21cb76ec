@@ -31,20 +31,12 @@ class EventSourceResponse(StreamResponse):
     LINE_SEP_EXPR = re.compile(r"\r\n|\r|\n")
 
     def __init__(self, *, status=200, reason=None, headers=None, sep=None):
-        super().__init__(status=status, reason=reason)
-
-        if headers is not None:
-            self.headers.extend(headers)
-
-        # mandatory for servers-sent events headers
-        self.headers["Content-Type"] = "text/event-stream"
-        self.headers["Cache-Control"] = "no-cache"
-        self.headers["Connection"] = "keep-alive"
-        self.headers["X-Accel-Buffering"] = "no"
-
+        """TODO: Implement this function"""
+        super().__init__(status=status, reason=reason, headers=headers)
+        self._sep = sep if sep is not None else self.DEFAULT_SEPARATOR
         self._ping_interval = self.DEFAULT_PING_INTERVAL
         self._ping_task = None
-        self._sep = sep if sep is not None else self.DEFAULT_SEPARATOR
+        self._req = None
 
     def is_connected(self) -> bool:
         """Check connection is prepared and ping task is not done."""
