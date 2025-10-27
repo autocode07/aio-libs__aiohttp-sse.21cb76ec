@@ -12,7 +12,7 @@ __version__ = "2.1.0"
 __all__ = ["EventSourceResponse", "sse_response"]
 
 
-class EventSourceResponse(StreamResponse):
+class EventSourceResponse():
     """This object could be used as regular aiohttp response for
     streaming data to client, usually browser with EventSource::
 
