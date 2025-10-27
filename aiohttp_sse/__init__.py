@@ -33,9 +33,6 @@ class EventSourceResponse(StreamResponse):
     def __init__(self, *, status=200, reason=None, headers=None, sep=None):
         super().__init__(status=status, reason=reason)
 
-        if headers is not None:
-            self.headers.extend(headers)
-
         # mandatory for servers-sent events headers
         self.headers["Content-Type"] = "text/event-stream"
         self.headers["Cache-Control"] = "no-cache"
