@@ -124,14 +124,6 @@ class EventSourceResponse(StreamResponse):
         with contextlib.suppress(asyncio.CancelledError):
             await self._ping_task
 
-    def stop_streaming(self):
-        """Used in conjunction with ``wait`` could be called from other task
-        to notify client that server no longer wants to stream anything.
-        """
-        if self._ping_task is None:
-            raise RuntimeError("Response is not started")
-        self._ping_task.cancel()
-
     def enable_compression(self, force=False):
         raise NotImplementedError
 
