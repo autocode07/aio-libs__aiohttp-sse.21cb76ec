@@ -150,17 +150,16 @@ class EventSourceResponse(StreamResponse):
         return self._req.headers.get(self.DEFAULT_LAST_EVENT_HEADER)
 
     @ping_interval.setter
+    @ping_interval.setter
     def ping_interval(self, value):
         """Setter for ping_interval property.
 
         :param int value: interval in sec between two ping values.
         """
-
-        if not isinstance(value, int):
-            raise TypeError("ping interval must be int")
-        if value < 0:
-            raise ValueError("ping interval must be greater then 0")
-
+        if not isinstance(value, (int, float)):
+            raise TypeError("ping_interval must be a number")
+        if value <= 0:
+            raise ValueError("ping_interval must be positive")
         self._ping_interval = value
 
     async def _ping(self):
