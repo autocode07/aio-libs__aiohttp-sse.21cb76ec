@@ -128,9 +128,8 @@ class EventSourceResponse(StreamResponse):
         """Used in conjunction with ``wait`` could be called from other task
         to notify client that server no longer wants to stream anything.
         """
-        if self._ping_task is None:
-            raise RuntimeError("Response is not started")
-        self._ping_task.cancel()
+        if self._ping_task is not None and not self._ping_task.done():
+            self._ping_task.cancel()
 
     def enable_compression(self, force=False):
         raise NotImplementedError
